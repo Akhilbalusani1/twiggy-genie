@@ -6,9 +6,9 @@ Built for India AI Open, Round 2 (AI Engineer, Build).
 
 | | |
 |---|---|
-| Web app | _added after the live check_ |
-| API base | _added after the live check_ |
-| MCP endpoint | _added after the live check_ |
+| Web app | https://twiggy-genie-seven-psi.vercel.app |
+| API base | https://twiggy-genie-seven-psi.vercel.app/api |
+| MCP endpoint | https://twiggy-genie-seven-psi.vercel.app/mcp |
 
 Ordering is simulated. There is no real kitchen, rider or payment.
 
@@ -68,30 +68,30 @@ The dataset in `data/twiggy_genie_v1` is unmodified, and all `R001`–`R120` and
 Get a token. Every call creates a new user with their own cart and orders:
 
 ```bash
-curl -X POST https://YOUR-APP/api/eval/token -H 'Content-Type: application/json' \
+curl -X POST https://twiggy-genie-seven-psi.vercel.app/api/eval/token -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"..."}
 ```
 
-The endpoint is `https://YOUR-APP/mcp`, transport Streamable HTTP, with the header `Authorization: Bearer <token>`. If you have an account, Profile → "Use Twiggy in other AI apps" gives you a 30-day token for it.
+The endpoint is `https://twiggy-genie-seven-psi.vercel.app/mcp`, transport Streamable HTTP, with the header `Authorization: Bearer <token>`. If you have an account, Profile → "Use Twiggy in other AI apps" gives you a 30-day token for it.
 
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli https://YOUR-APP/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-seven-psi.vercel.app/mcp --transport http \
   --header "Authorization: Bearer TOKEN" --method tools/list
 ```
 
 **Cursor** (`.cursor/mcp.json`)
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-seven-psi.vercel.app/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge)
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://YOUR-APP/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-seven-psi.vercel.app/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
 ```
 
 | Tool | What it does |
@@ -121,7 +121,7 @@ These are enforced in the backend, so no prompt can switch them off:
 ```bash
 npm run lint && npm run typecheck
 TEST_MONGODB_URI='mongodb://...' npm test       # needs a replica set
-npm run smoke -- --url https://YOUR-APP          # 21 outside-in checks, add --genie yes to include one model call
+npm run smoke -- --url https://twiggy-genie-seven-psi.vercel.app          # 21 outside-in checks, add --genie yes to include one model call
 ```
 
 The tests use a real MongoDB and a real MCP client over HTTP. The Genie loop tests use a scripted model, because they check our code and not the model. The evaluation below uses the real model.
@@ -129,7 +129,7 @@ The tests use a real MongoDB and a real MCP client over HTTP. The Genie loop tes
 ## Evaluation
 
 ```bash
-npm run evaluate -- --url https://YOUR-APP
+npm run evaluate -- --url https://twiggy-genie-seven-psi.vercel.app
 ```
 
 The script runs all 40 supplied intents through the live Genie, each with a new user. It plays the user: when it sees a preview it says yes, and it checks that nothing was ordered before that. Every cart and preview is checked against the source dataset, not against what the model says. Violations of diet, allergen, budget or confirmation rules are counted apart from ordinary failures. Replies are judged by simple rules (for example "contains a question and leaves the cart empty"), so they are approximate.
