@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+
+@theme {
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
+  --color-ink: #14231c;
+  --color-soft: #52635a;
+  --color-line: #d5e0d9;
+  --color-page: #edf3ef;
+  --color-card: #ffffff;
+  --color-leaf: #0d4a35;
+  --color-leaf-2: #17704f;
+  --color-mint: #d6ecdf;
+  --color-marigold: #f6b221;
+  --color-marigold-2: #e39d06;
+  --color-chilli: #a82c1d;
+  --color-chilli-soft: #fbe7e3;
+}
+@layer base {
+  html { background: var(--color-page); color: var(--color-ink); -webkit-tap-highlight-color: transparent; }
+  body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  button, [role='button'], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-marigold-2); outline-offset: 2px; }
+  ::selection { background: var(--color-marigold); color: var(--color-ink); }
+}
+@layer components {
+  .btn, .btn-main, .btn-leaf, .btn-quiet { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-semibold transition-colors disabled:opacity-55; }
+  .btn-main { @apply bg-marigold text-ink hover:bg-marigold-2; }
+  .btn-leaf { @apply bg-leaf text-white hover:bg-leaf-2; }
+  .btn-quiet { @apply border border-line bg-card text-ink hover:bg-mint; }
+  .field { @apply min-h-11 w-full rounded-xl border border-[#8fa498] bg-card px-3 text-ink placeholder:text-[#6b7d73]; }
+  .card { @apply rounded-2xl border border-line bg-card; }
+  /* The cart is a kitchen order ticket: straight top, torn bottom edge. */
+  .ticket { @apply bg-card px-5 pt-5 pb-8; filter: drop-shadow(0 2px 6px rgb(13 74 53 / 0.14)); --t: 7px;
+    clip-path: none; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t)) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--t)) var(--t) repeat-x;
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--t)) no-repeat, conic-gradient(from 135deg at top, #000, #000 90deg, #0000 0) bottom / calc(2 * var(--t)) var(--t) repeat-x; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
