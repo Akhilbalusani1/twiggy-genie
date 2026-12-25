@@ -46,6 +46,7 @@ export const searchOutput = z.looseObject({
   restaurants: z.array(restaurant.extend({ matching_dish_count: z.number(), matching_dishes: z.array(dish) })),
   similarly_named_restaurants: z.array(z.object({ id: z.string(), name: z.string() })),
   nothing_matched_try: z.array(z.object({ without: z.array(z.string()), restaurants: z.number() })).optional().describe('Only when nothing matched: search again without these fields to get this many open restaurants.'),
+  several_kinds: z.object({ dishes: z.array(z.string()), note: z.string() }).optional().describe('Present when the search words fit several different dishes, so the user may need to choose.'),
   safe_alternatives: z.array(z.looseObject({ dish_id: z.string(), name: z.string(), price: z.number(), eta_minutes: z.number(), restaurant: z.string(), cuisine: z.string() })).optional()
     .describe('Only when no orderable dish matched: real dishes this user may have. Offer only these, with these prices.'),
   hidden_for_your_safety: z.array(z.object({ reason: z.string(), dishes: z.number() })).describe('Dishes that matched but were left out because of the user\'s diet or allergens.'),

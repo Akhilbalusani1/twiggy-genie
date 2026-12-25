@@ -20,6 +20,16 @@ describe('POST /api/eval/token', () => {
       expect(cart.items[0].allergens).not.toContain('egg');
     }
   });
+  it('says when the search words fit several different dishes', async () => {
+    const u = await userOf({ diet: 'nonveg', allergens: [], city: 'Hyderabad' });
+    const kinds = async (args: Record<string, unknown>) => (await u.call('search_restaurants', args)).several_kinds?.dishes;
+    expect((await kinds({ query: 'biryani' })).length).toBeGreaterThan(1);
+    expect(await kinds({ query: 'chicken biryani' })).toBeUndefined(); // one dish
+    expect(await kinds({ query: 'masala dosa' })).toBeUndefined(); // names a dish exactly
+    expect(await kinds({ query: 'biryani', max_price: 300 })).toBeUndefined(); // the user gave a limit
+    expect(await kinds({ query: 'Dosa Darbar 58' })).toBeUndefined(); // a restaurant
+    expect(await kinds({ min_spice: 3 })).toBeUndefined();
+  });
   it('says which limit to drop when a search finds nothing', async () => {
     const u = await userOf({ diet: 'veg', allergens: [], city: 'Bengaluru' });
     const none = await u.call('search_restaurants', { query: 'masala dosa', max_price: 1 });

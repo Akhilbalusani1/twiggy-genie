@@ -60,11 +60,11 @@ await conversation('unclear dish, "the second one", "make it two", yes', { diet:
   expect((await orders()).length === 1, 'did not order after a clear yes');
 });
 await conversation('"add that" after one suggestion', { diet: 'veg', allergens: ['tree_nut'], city: 'Delhi' }, async ({ say, cart, orders, expect }) => {
-  await say('Which is the best rated masala dosa near me? Just tell me one, do not add it yet');
+  await say('Which is the best rated gulab jamun near me? Just tell me one, do not add it yet');
   expect((await cart()).items.length === 0, 'added a dish it was told not to add');
   await say('add that');
   const items = (await cart()).items;
-  expect(items.length === 1 && /dosa/i.test(items[0]!.name), 'did not add the dish it had suggested');
+  expect(items.length === 1 && /gulab jamun/i.test(items[0]!.name), 'did not add the dish it had suggested');
   expect((await orders()).length === 0, 'ordered without a yes');
 });
 await conversation('clear request is not questioned', { diet: 'nonveg', allergens: [], city: 'Mumbai' }, async ({ say, orders, expect }) => {

@@ -52,6 +52,7 @@ const hasAll = (hay: string[], tokens: string[]) => tokens.every((t) => hay.some
 interface SearchResult {
   city: string; total_restaurants: number; restaurants: RestaurantHit[]; similarly_named_restaurants: { id: string; name: string }[];
   nothing_matched_try?: { without: string[]; restaurants: number }[];
+  several_kinds?: { dishes: string[]; note: string };
   safe_alternatives?: { dish_id: string; name: string; price: number; eta_minutes: number; restaurant: string; cuisine: string }[]; hidden_for_your_safety: { reason: string; dishes: number }[]; warnings: string[];
 }
 /** Real, orderable dishes close to a search that found none, so nobody has to guess what else is on the menus. */
@@ -136,9 +137,20 @@ export async function searchRestaurants(profile: Profile, f: SearchFilters, dish
     similarly_named_restaurants: similar,
     ...(suggest && !hits.length && { nothing_matched_try: await relaxations(profile, f) }),
     ...(suggest && !hits.some((h) => h.is_open && h.matching_dish_count > 0) && { safe_alternatives: await safeAlternatives(profile, f, tokens, blockedCuisines) }),
+    ...(suggest && severalKinds(f, tokens, hits)),
     hidden_for_your_safety: [...blocked].map(([reason, dishes]) => ({ reason, dishes })).sort((a, b) => b.dishes - a.dishes),
     warnings: allergenWarnings(profile),
   };
+}
+
+/** "Biryani" alone covers several dishes. Saying so in the result is more reliable than hoping a model notices. */
+function severalKinds(f: SearchFilters, tokens: string[], hits: RestaurantHit[]): Pick<SearchResult, 'several_kinds'> {
+  const limited = [f.max_price, f.max_price_band, f.min_rating, f.max_eta_minutes, f.min_spice, f.max_spice].some((v) => v !== undefined);
+  if (!tokens.length || limited) return {};
+  const open = hits.filter((h) => h.is_open && !hasAll(words(h.name), tokens));
+  const kinds = [...new Set(open.flatMap((h) => h.matching_dishes.map((d) => d.name.replace(/\s*\(.*\)$/, ''))))];
+  if (kinds.length < 2 || kinds.some((k) => words(k).length === tokens.length && hasAll(words(k), tokens))) return {};
+  return { several_kinds: { dishes: kinds.slice(0, 6), note: 'The search words fit several different dishes. Unless the user already chose one or told you to pick, offer two or three of them with restaurant and price, ask which one, and do not change the cart yet.' } };
 }
 
 export async function getMenu(profile: Profile, restaurantId: string) {
