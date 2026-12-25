@@ -9,7 +9,7 @@ interface CartState {
   change(dishId: string, quantity: number, mode: 'add' | 'set', replace?: boolean): Promise<void>;
   startPreview(): Promise<void>; place(): Promise<void>; dismissPreview(): void; dismissSwap(): void; dismissPlaced(): void; reload(): void;
   /** The Genie changed things on the server; show what it returned. */
-  fromGenie: { cart(c: CartView): void; preview(p: PreviewView): void; order(o: OrderView): void; finished(): void };
+  fromGenie: { cart(c: CartView): void; preview(p: PreviewView): void; renewed(confirmationId: string, expiresAt: string): void; order(o: OrderView): void; finished(): void };
 }
 const Ctx = createContext<CartState | null>(null);
 export const useCart = () => useContext(Ctx)!;
@@ -63,6 +63,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const fromGenie = useMemo<CartState['fromGenie']>(() => ({
     cart: (c) => { setCart(c); setPlaced(null); },
     preview: (p) => { setPreview({ ...p, second: false }); setPlaced(null); },
+    renewed: (confirmation_id, expires_at) => setPreview((p) => p && { ...p, confirmation_id, expires_at, second: true }),
     order: (o) => { if (o.status === 'PLACED') setPlaced(o); },
     finished: () => { api.cart().then((c) => { setCart(c); if (!c.items.length) setPreview(null); }, () => undefined); },
   }), []);

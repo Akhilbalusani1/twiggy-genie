@@ -177,6 +177,7 @@ async function execute(toolbox: Toolbox, call: ToolCall, state: GateState, userM
     // Same cart, new confirmation id: the person has to answer again in their next message.
     const total = Number(result.error!.total ?? HIGH_VALUE_THRESHOLD);
     state.pending = { confirmation_id: String(result.error!.confirmation_id), total, turn: state.turn, renewed: true };
+    emit({ type: 'renewed', confirmation_id: state.pending.confirmation_id, expires_at: String(result.error!.expires_at) });
   }
 
   const summary = refusal ? 'Waiting for your yes first' : summarize(call.name, result);

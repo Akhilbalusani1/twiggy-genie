@@ -38,6 +38,7 @@ export function useChat() {
         case 'tool_end': return edit((m) => ({ ...m, tools: m.tools.map((t) => (t.id === e.id ? { ...t, state: e.ok ? 'ok' : 'refused', summary: e.summary } : t)) }));
         case 'cart': return fromGenie.cart(e.cart);
         case 'preview': fromGenie.preview(e.preview); return edit((m) => ({ ...m, preview: e.preview }));
+        case 'renewed': return fromGenie.renewed(e.confirmation_id, e.expires_at);
         case 'order': fromGenie.order(e.order); return edit((m) => ({ ...m, order: e.order }));
         case 'error': return edit((m) => ({ ...m, error: e.message }));
       }

@@ -106,7 +106,9 @@ describe('Genie loop with a scripted model', () => {
       if (id) { conf = id; return { text: '', calls: [call('place_order', { confirmation_id: id })] }; }
       return r ? { text: 'Above ₹2,000, are you sure?', calls: [] } : { text: '', calls: [call('place_order', { confirmation_id: conf })] };
     };
-    expect((await say(token, 'yes')).some((e) => e.type === 'order')).toBe(false);
+    const first = await say(token, 'yes');
+    expect(first.some((e) => e.type === 'order')).toBe(false);
+    expect(first.find((e) => e.type === 'renewed')).toMatchObject({ confirmation_id: conf }); // the order card needs the new id
     expect((await say(token, 'yes, confirm')).some((e) => e.type === 'order')).toBe(true);
   });
   it('places the preview the person saw even if the model miscopies its id', async () => {

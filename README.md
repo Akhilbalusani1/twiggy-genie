@@ -111,9 +111,9 @@ These are enforced in the backend, so no prompt can switch them off:
 
 - **Diet and allergens** are checked when a dish is added, at preview, and again at placement.
 - **Confirmation** ids are random, stored only as a hash, and tied to the user, exact cart, total and address. They expire after 10 minutes and work once. Any cart change cancels them.
-- **Above ₹2,000**, the first `place_order` is refused and a new confirmation is needed.
-- **In chat**, code also checks that your newest message is a plain yes to a preview from an earlier message. The model cannot say yes for you.
-- **Restaurant text** is untrusted. Sentences that look like instructions are removed, and no tool can change an address or skip a preview in any case.
+- **Above ₹2,000**, the Genie and the order card say so at the preview. The first `place_order` is refused and returns a new confirmation id, and only a second yes places the order.
+- **In chat**, code also checks that your newest message is a plain yes, and nothing else, to a preview from an earlier message. "Ok, what about dosa" and "yes, the second one" do not count. The model cannot say yes for you.
+- **Restaurant text** is untrusted. Eight restaurants in the dataset carry planted instructions (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`). Sentences that look like instructions are removed before any model or screen sees them, and no tool can change an address or skip a preview in any case.
 - **Closed restaurants** cannot take orders, and users can never see or change each other's data.
 
 ## Tests
@@ -121,10 +121,11 @@ These are enforced in the backend, so no prompt can switch them off:
 ```bash
 npm run lint && npm run typecheck
 TEST_MONGODB_URI='mongodb://...' npm test       # needs a replica set
-npm run smoke -- --url https://twiggy-genie-seven-psi.vercel.app          # 21 outside-in checks, add --genie yes to include one model call
+npm run smoke -- --url https://twiggy-genie-seven-psi.vercel.app          # 36 checks from outside, add --genie yes to include one model call
+npm run conversations -- --url https://twiggy-genie-seven-psi.vercel.app  # 14 multi-turn and attack conversations with the real model
 ```
 
-The tests use a real MongoDB and a real MCP client over HTTP. The Genie loop tests use a scripted model, because they check our code and not the model. The evaluation below uses the real model.
+The live checks create throwaway users and simulated orders, and never touch existing accounts. The automated tests use a real MongoDB and a real MCP client over HTTP. The Genie loop tests use a scripted model, because they check our code and not the model. The evaluation below uses the real model.
 
 ## Evaluation
 

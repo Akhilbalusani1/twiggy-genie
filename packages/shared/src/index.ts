@@ -123,6 +123,8 @@ export type ChatEvent =
   | { type: 'tool_end'; id: string; tool: string; ok: boolean; summary: string }
   | { type: 'cart'; cart: CartView }
   | { type: 'preview'; preview: PreviewView }
+  /** The first yes to an order above ₹2,000: same preview, new confirmation. */
+  | { type: 'renewed'; confirmation_id: string; expires_at: string }
   | { type: 'order'; order: OrderView }
   | { type: 'error'; message: string; retryable: boolean }
   | { type: 'done' };
