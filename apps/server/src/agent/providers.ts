@@ -103,13 +103,14 @@ export function openaiCompatible(name: string, apiKey: string, baseURL: string |
   /** Tries each model, then waits briefly for the per-minute quota to refill, before giving up. */
   async function open(params: Params, signal: AbortSignal) {
     let last: unknown;
-    for (const wait of [0, 6000, 15_000]) {
+    // Later rounds also allow more time to start, in case every model is slow rather than one being stuck.
+    for (const [round, wait] of [0, 4000, 10_000, 20_000].entries()) {
       if (wait) await pause(wait, signal);
       const now = Date.now();
       const ready = models.filter((m) => (restingUntil.get(m) ?? 0) <= now);
       for (const model of ready.length ? ready : models) {
         try {
-          const stream = await client.chat.completions.create({ ...params, model }, { signal });
+          const stream = await client.chat.completions.create({ ...params, model }, { signal, timeout: startTimeoutMs * (round + 1) });
           lastModel = model;
           return stream;
         } catch (err) {

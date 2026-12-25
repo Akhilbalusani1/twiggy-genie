@@ -39,7 +39,7 @@ chatRoutes.post('/', chatLimit, async (req, res) => {
       emit({
         type: 'error', retryable: status !== 401 && status !== 403,
         message: err instanceof AppError ? err.message
-          : status === 429 ? 'The AI model is busy right now. Please try again in a minute.'
+          : status === 429 || (status !== undefined && status >= 500) ? 'The AI model is busy right now. Please try again in a minute.'
           : status === 401 || status === 403 ? 'The AI model rejected this server\'s key. You can still order from the Restaurants page.'
           : abort.signal.aborted ? 'That took too long, so I stopped. Your cart is unchanged since the last step you can see.'
           : 'I lost the connection to the AI model. Your cart is safe. Please try again.',
