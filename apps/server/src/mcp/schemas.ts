@@ -4,7 +4,7 @@ import { z } from 'zod';
 const cityInput = z.string().max(60).pipe(citySchema);
 
 export const searchInput = z.object({
-  query: z.string().max(100).optional().describe('Dish, cuisine or restaurant name, e.g. "chicken biryani" or "Dosa Express". Keep it short; put constraints in the other fields.'),
+  query: z.string().max(100).optional().describe('Dish, cuisine or restaurant name, e.g. "chicken biryani" or "Dosa Express". Only food or restaurant words. Leave it out for requests such as "something spicy", and use the other fields.'),
   city: cityInput.optional().describe('Defaults to the city in the user profile. One of Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.'),
   cuisine: z.string().max(40).optional().describe('One of: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood.'),
   veg_only: z.boolean().optional().describe('Only vegetarian dishes. The profile diet is always applied, so this is only needed to be stricter.'),
@@ -45,6 +45,7 @@ export const searchOutput = z.looseObject({
   city: z.string(), total_restaurants: z.number(),
   restaurants: z.array(restaurant.extend({ matching_dish_count: z.number(), matching_dishes: z.array(dish) })),
   similarly_named_restaurants: z.array(z.object({ id: z.string(), name: z.string() })),
+  nothing_matched_try: z.array(z.object({ without: z.array(z.string()), restaurants: z.number() })).optional().describe('Only when nothing matched: search again without these fields to get this many open restaurants.'),
   hidden_for_your_safety: z.array(z.object({ reason: z.string(), dishes: z.number() })).describe('Dishes that matched but were left out because of the user\'s diet or allergens.'),
   warnings,
 });

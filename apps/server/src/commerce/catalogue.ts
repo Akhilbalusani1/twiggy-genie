@@ -49,7 +49,23 @@ const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 const queryTokens = (q: string) => words(q).filter((w) => !STOP.has(w));
 const hasAll = (hay: string[], tokens: string[]) => tokens.every((t) => hay.some((w) => w === t || (t.length >= 4 && w.startsWith(t))));
 
-export async function searchRestaurants(profile: Profile, f: SearchFilters, dishesPerRestaurant = 5) {
+interface SearchResult {
+  city: string; total_restaurants: number; restaurants: RestaurantHit[]; similarly_named_restaurants: { id: string; name: string }[];
+  nothing_matched_try?: { without: string[]; restaurants: number }[]; hidden_for_your_safety: { reason: string; dishes: number }[]; warnings: string[];
+}
+/** For a search with no results: which one or two limits to drop, and how many open restaurants that would give. Never diet or allergens. */
+async function relaxations(profile: Profile, f: SearchFilters) {
+  const keys = (['query', 'cuisine', 'max_eta_minutes', 'max_price', 'min_spice', 'max_spice', 'min_rating', 'max_price_band'] as const).filter((k) => f[k] !== undefined);
+  const attempt = async (drop: (typeof keys)[number][]) => {
+    const without = { ...f, open_only: true, ...Object.fromEntries(drop.map((k) => [k, undefined])) };
+    return { without: drop as string[], restaurants: (await searchRestaurants(profile, without, 1, false)).total_restaurants };
+  };
+  const useful = async (sets: (typeof keys)[number][][]) => (await Promise.all(sets.map(attempt))).filter((a) => a.restaurants > 0);
+  const single = await useful(keys.map((k) => [k]));
+  return single.length ? single : useful(keys.flatMap((a, i) => keys.slice(i + 1).map((b) => [a, b])));
+}
+
+export async function searchRestaurants(profile: Profile, f: SearchFilters, dishesPerRestaurant = 5, suggest = true): Promise<SearchResult> {
   const { restaurants, menus } = await catalogue();
   const city = f.city ?? profile.city;
   const tokens = f.query ? queryTokens(f.query) : [];
@@ -101,6 +117,7 @@ export async function searchRestaurants(profile: Profile, f: SearchFilters, dish
   return {
     city, total_restaurants: hits.length, restaurants: hits.slice(0, limit),
     similarly_named_restaurants: similar,
+    ...(suggest && !hits.length && { nothing_matched_try: await relaxations(profile, f) }),
     hidden_for_your_safety: [...blocked].map(([reason, dishes]) => ({ reason, dishes })).sort((a, b) => b.dishes - a.dishes),
     warnings: allergenWarnings(profile),
   };

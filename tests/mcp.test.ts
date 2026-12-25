@@ -10,6 +10,15 @@ afterAll(stop);
 const VEG = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 5000 };
 
 describe('POST /api/eval/token', () => {
+  it('says which limit to drop when a search finds nothing', async () => {
+    const u = await userOf({ diet: 'veg', allergens: [], city: 'Bengaluru' });
+    const none = await u.call('search_restaurants', { query: 'masala dosa', max_price: 1 });
+    expect(none.total_restaurants).toBe(0);
+    const hint = none.nothing_matched_try.find((h: { without: string[] }) => h.without.join() === 'max_price');
+    const retry = await u.call('search_restaurants', { query: 'masala dosa', open_only: true });
+    expect(hint.restaurants).toBe(retry.total_restaurants);
+  });
+
   it('returns only a token, for a new user every time', async () => {
     const res = await fetch(`${BASE}/api/eval/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(VEG) });
     expect(Object.keys((await res.json()) as object)).toEqual(['token']);
