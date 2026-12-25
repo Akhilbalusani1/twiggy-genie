@@ -1,0 +1,15 @@
+# Alternative host: one Render web service that serves the API, /mcp and the built web app.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "22" }
+      - { key: MONGODB_URI, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }

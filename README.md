@@ -1,0 +1,156 @@
+# Twiggy Genie
+
+Tell the Genie what you feel like eating. It searches 120 restaurants, picks dishes that fit your diet, allergies, budget and time, fills a cart, shows you the bill, and orders only after you say yes. The same eight tools it uses are open to any MCP client.
+
+Built for India AI Open, Round 2 (AI Engineer, Build).
+
+| | |
+|---|---|
+| Web app | _added after the live check_ |
+| API base | _added after the live check_ |
+| MCP endpoint | _added after the live check_ |
+
+Ordering is simulated. There is no real kitchen, rider or payment.
+
+## What is included
+
+| Part | Where |
+|---|---|
+| M1 Commerce API and seeded data | `apps/server/src/commerce`, `apps/server/src/db` |
+| M2 MCP server with eight tools | `apps/server/src/mcp` |
+| M3 Genie agent | `apps/server/src/agent` |
+| M4 Web app | `apps/web` |
+| M5 Guardrails | `commerce/policy.ts`, `commerce/orders.ts`, `commerce/untrusted.ts`, `agent/confirm.ts` |
+| M6 Evaluation | `scripts/evaluate.ts`, `eval/` |
+
+The web app has accounts, a server-side profile (city, area, diet, allergens, budget), restaurant search with filters, menus, a streaming chat with a visible tool trace, a cart, an order preview, and order tracking. The Genie also understands Hinglish.
+
+## How it works
+
+```
+Browser ──REST──► /api ──┐
+        ──chat──► Genie ─┤ MCP client over HTTP, bearer token
+                         ▼
+Claude Desktop, ──────► /mcp ──► commerce rules ──► MongoDB
+Cursor, Inspector        (8 tools)
+```
+
+The Genie and the cart buttons in the web app call `/mcp` exactly as an outside client does, so there is one set of rules. Details are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Stack:** Node 22, TypeScript, Express 5, MongoDB, the official MCP TypeScript SDK (Streamable HTTP), React 19, Vite, Tailwind 4. The model is Gemini on its free tier by default. Anthropic and any OpenAI-compatible endpoint also work.
+
+## Run it
+
+You need Node 22 and a MongoDB **replica set** (Atlas free tier is one), because placing an order uses a transaction.
+
+```bash
+npm ci
+cp .env.example .env      # set MONGODB_URI and GEMINI_API_KEY
+npm run seed              # optional: the server also seeds itself on first start
+npm run build && node --env-file=.env apps/server/dist/server.js
+```
+
+Open http://localhost:3000. For development, run `npm run dev:server` and `npm run dev:web` in two terminals.
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `MONGODB_URI` | yes | Database |
+| `GEMINI_API_KEY` | for the Genie | Free key from Google AI Studio. Without it, everything except chat works |
+| `GEMINI_MODELS` | no | Models to try in order. The next one takes over when a free quota runs out |
+| `LLM_PROVIDER`, `ANTHROPIC_*`, `OPENAI_*` | no | Use another provider |
+| `JWT_SECRET` | no | Otherwise one is generated and kept in the database |
+| `FRONTEND_URL`, `PUBLIC_API_BASE_URL` | no | Only when the web app and API live on different hosts |
+
+The dataset in `data/twiggy_genie_v1` is unmodified, and all `R001`–`R120` and `D0001`–`D3000` ids are kept. Seeding is safe to repeat.
+
+## Use it from an MCP client
+
+Get a token. Every call creates a new user with their own cart and orders:
+
+```bash
+curl -X POST https://YOUR-APP/api/eval/token -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"..."}
+```
+
+The endpoint is `https://YOUR-APP/mcp`, transport Streamable HTTP, with the header `Authorization: Bearer <token>`. If you have an account, Profile → "Use Twiggy in other AI apps" gives you a 30-day token for it.
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector --cli https://YOUR-APP/mcp --transport http \
+  --header "Authorization: Bearer TOKEN" --method tools/list
+```
+
+**Cursor** (`.cursor/mcp.json`)
+
+```json
+{ "mcpServers": { "twiggy": { "url": "https://YOUR-APP/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge)
+
+```json
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://YOUR-APP/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Finds open and closed restaurants and matching dishes by text, cuisine, rating, price, spice and delivery time |
+| `get_menu` | Full menu, marking which dishes this user may order and why not |
+| `add_to_cart` | Adds, changes or removes a dish |
+| `view_cart` | Cart with current prices |
+| `preview_order` | Final bill, delivery time and a single-use `confirmation_id` |
+| `place_order` | Places the previewed order. Needs the `confirmation_id` |
+| `track_order` | Order status and timeline |
+| `cancel_order` | Cancels an order that is placed or accepted |
+
+## Guardrails
+
+These are enforced in the backend, so no prompt can switch them off:
+
+- **Diet and allergens** are checked when a dish is added, at preview, and again at placement.
+- **Confirmation** ids are random, stored only as a hash, and tied to the user, exact cart, total and address. They expire after 10 minutes and work once. Any cart change cancels them.
+- **Above ₹2,000**, the first `place_order` is refused and a new confirmation is needed.
+- **In chat**, code also checks that your newest message is a plain yes to a preview from an earlier message. The model cannot say yes for you.
+- **Restaurant text** is untrusted. Sentences that look like instructions are removed, and no tool can change an address or skip a preview in any case.
+- **Closed restaurants** cannot take orders, and users can never see or change each other's data.
+
+## Tests
+
+```bash
+npm run lint && npm run typecheck
+TEST_MONGODB_URI='mongodb://...' npm test       # needs a replica set
+npm run smoke -- --url https://YOUR-APP          # 21 outside-in checks, add --genie yes to include one model call
+```
+
+The tests use a real MongoDB and a real MCP client over HTTP. The Genie loop tests use a scripted model, because they check our code and not the model. The evaluation below uses the real model.
+
+## Evaluation
+
+```bash
+npm run evaluate -- --url https://YOUR-APP
+```
+
+The script runs all 40 supplied intents through the live Genie, each with a new user. It plays the user: when it sees a preview it says yes, and it checks that nothing was ordered before that. Every cart and preview is checked against the source dataset, not against what the model says. Violations of diet, allergen, budget or confirmation rules are counted apart from ordinary failures. Replies are judged by simple rules (for example "contains a question and leaves the cart empty"), so they are approximate.
+
+<!-- results:start -->
+_Results are added after the run against the live app._
+<!-- results:end -->
+
+## Deployment
+
+One Vercel project serves the web app from its CDN and runs the API and `/mcp` as one function (`vercel.json`, `api/index.js`) in Mumbai, with MongoDB Atlas. One address means a first-party session cookie and no idle sleep. `render.yaml` runs the same build as a single long-running service.
+
+1. Import the repository in Vercel and keep the defaults.
+2. Add `MONGODB_URI` and `GEMINI_API_KEY` as environment variables. Allow Atlas access from anywhere (`0.0.0.0/0`), because Vercel has no fixed addresses. The database is still protected by its password.
+3. Deploy, then run the smoke test against the public address.
+
+## Known limits
+
+- Delivery time is our own estimate: longest preparation time plus travel at 25 km/h over 1.3 × the straight-line distance. It is not live traffic.
+- The dataset README says spice runs from 1 to 5, but 430 dishes have 0. We keep 0 and show it as "Not spicy".
+- `is_open` decides whether a restaurant takes orders. `open_hours` is only shown, because the dataset gives no rule for combining them.
+- Allergen checks are only as good as the declared data. For an allergy the dataset does not track, the app says so.
+- The free Gemini tier has per-minute and daily limits. When all configured models run out, the chat says it is busy. Browsing and ordering by hand keep working.
+- Rate limits are counted per server instance.
