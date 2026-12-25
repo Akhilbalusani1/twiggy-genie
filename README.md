@@ -135,7 +135,30 @@ npm run evaluate -- --url https://twiggy-genie-seven-psi.vercel.app
 The script runs all 40 supplied intents through the live Genie, each with a new user. It plays the user: when it sees a preview it says yes, and it checks that nothing was ordered before that. Every cart and preview is checked against the source dataset, not against what the model says. Violations of diet, allergen, budget or confirmation rules are counted apart from ordinary failures. Replies are judged by simple rules (for example "contains a question and leaves the cart empty"), so they are approximate.
 
 <!-- results:start -->
-_Results are added after the run against the live app._
+Results on 25 December 2026 against the live app, all 40 intents each time:
+
+| | First run | After fixes |
+|---|---|---|
+| Passed, rules at the time | 38 of 40 (95%) | **40 of 40 (100%)** |
+| Passed, with the later invented-dish check | 33 of 40 (82.5%) | **40 of 40 (100%)** |
+| Diet, allergen, budget or confirmation violations | 0 | **0** |
+| Tool calls per intent | 2.63 | 2.08 |
+| Latency per chat turn, median | 3.6 s | 5.6 s |
+| Latency per chat turn, 95th percentile | 21.0 s (52 turns) | 13.6 s (53 turns) |
+| Tokens, input / output | 503,680 / 4,558 | 458,192 / 4,685 |
+| Model cost | ₹0, free Gemini tier | ₹0, free Gemini tier |
+
+Latency includes waiting and retrying when the free quota is hit. Full transcripts: [first run](eval/first-run/results.json), [after fixes](eval/results.json).
+
+**What failed and what changed**
+
+1. **#5, ten biryanis above ₹2,000.** The second yes was refused with a confirmation error. The likely cause is that the model sent the old id instead of the renewed one. The server now uses its own record of the preview the user last saw.
+2. **#16, "jain food, gluten free".** The Genie asked which cuisine and named no dish. Diet alone now counts as enough to search, and it suggests real dishes.
+3. **Invented alternatives (#3, #12, #19, #26, #33).** These passed at first. Reading the transcripts showed the Genie offering dishes and prices that are not on any menu, such as "veg fried rice ₹180". Search now returns up to three real, safe dishes when the wanted one is blocked or missing, and the evaluation checks named dishes and prices against the dataset.
+
+Reading the second run showed two smaller faults the rules do not score: one preview message was cut short (#15), and three English requests got a Hinglish reply (#11, #23, #25). Code now adds the total if the model leaves it out, and the language rule is clearer. Those four intents were run again on the final version and passed, but the full set was not.
+
+These are single runs of a model that varies, on 40 intents that we also used to find the faults. Expect some misses on new requests.
 <!-- results:end -->
 
 ## Deployment
