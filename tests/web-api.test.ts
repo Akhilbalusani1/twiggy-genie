@@ -108,6 +108,13 @@ describe('Genie loop with a scripted model', () => {
     expect((await say(token, 'yes')).some((e) => e.type === 'order')).toBe(false);
     expect((await say(token, 'yes, confirm')).some((e) => e.type === 'order')).toBe(true);
   });
+  it('places the preview the person saw even if the model miscopies its id', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });
+    script = (r) => (r ? { text: 'Shall I place it?', calls: [] } : { text: '', calls: [call('add_to_cart', { dish_id: 'D0001' }), call('preview_order')] });
+    await say(token, 'order a dosa');
+    script = (r) => (r ? { text: 'Done', calls: [] } : { text: '', calls: [call('place_order', { confirmation_id: 'conf_typo' })] });
+    expect((await say(token, 'yes')).find((e) => e.type === 'order')).toMatchObject({ order: { status: 'PLACED' } });
+  });
   it('stops a model that never finishes', async () => {
     const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });
     script = () => ({ text: '', calls: [call('view_cart')] });

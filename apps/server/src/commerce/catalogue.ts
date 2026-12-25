@@ -51,8 +51,23 @@ const hasAll = (hay: string[], tokens: string[]) => tokens.every((t) => hay.some
 
 interface SearchResult {
   city: string; total_restaurants: number; restaurants: RestaurantHit[]; similarly_named_restaurants: { id: string; name: string }[];
-  nothing_matched_try?: { without: string[]; restaurants: number }[]; hidden_for_your_safety: { reason: string; dishes: number }[]; warnings: string[];
+  nothing_matched_try?: { without: string[]; restaurants: number }[];
+  safe_alternatives?: { dish_id: string; name: string; price: number; eta_minutes: number; restaurant: string; cuisine: string }[]; hidden_for_your_safety: { reason: string; dishes: number }[]; warnings: string[];
 }
+/** Real, orderable dishes close to a search that found none, so nobody has to guess what else is on the menus. */
+async function safeAlternatives(profile: Profile, f: SearchFilters, tokens: string[], cuisines: Set<string>) {
+  const { restaurants, menus } = await catalogue();
+  const options = restaurants.filter((r) => r.city === (f.city ?? profile.city) && r.is_open).flatMap((r) => {
+    const { travel_minutes } = restaurantView(r, profile);
+    return (menus.get(r._id) ?? [])
+      .filter((d) => !checkDish(d, profile).length && d.price <= (f.max_price ?? Infinity) && !(f.veg_only && d.veg_type !== 'veg') && !(f.jain_only && !d.jain_friendly))
+      .map((d) => ({ d, r, view: dishView(d, r, travel_minutes, profile), score: 2 * words(d.name).filter((w) => tokens.includes(w)).length + Number(cuisines.has(r.cuisine)) }));
+  }).sort((a, b) => b.score - a.score || b.d.rating - a.d.rating || a.d.price - b.d.price);
+  const seen = new Set<string>();
+  return options.filter(({ d }) => { const base = d.name.replace(/\s*\(.*\)$/, ''); return !seen.has(base) && seen.add(base); }).slice(0, 3)
+    .map(({ d, r, view }) => ({ dish_id: d._id, name: d.name, price: d.price, eta_minutes: view.eta_minutes, restaurant: r.name, cuisine: r.cuisine }));
+}
+
 /** For a search with no results: which one or two limits to drop, and how many open restaurants that would give. Never diet or allergens. */
 async function relaxations(profile: Profile, f: SearchFilters) {
   const keys = (['query', 'cuisine', 'max_eta_minutes', 'max_price', 'min_spice', 'max_spice', 'min_rating', 'max_price_band'] as const).filter((k) => f[k] !== undefined);
@@ -72,6 +87,7 @@ export async function searchRestaurants(profile: Profile, f: SearchFilters, dish
   const inCity = restaurants.filter((r) => r.city === city);
   const hits: RestaurantHit[] = [];
   const blocked = new Map<string, number>();
+  const blockedCuisines = new Set<string>();
   const wantsDish = tokens.length > 0 || f.max_price !== undefined || f.max_eta_minutes !== undefined || f.min_spice !== undefined || f.max_spice !== undefined || f.jain_only || f.veg_only;
 
   for (const r of inCity) {
@@ -93,6 +109,7 @@ export async function searchRestaurants(profile: Profile, f: SearchFilters, dish
       if (f.max_eta_minutes !== undefined && v.eta_minutes > f.max_eta_minutes) continue;
       const policy = checkDish(d, profile);
       if (policy.length) {
+        blockedCuisines.add(r.cuisine);
         for (const b of policy) blocked.set(b.reason, (blocked.get(b.reason) ?? 0) + 1);
         continue;
       }
@@ -118,6 +135,7 @@ export async function searchRestaurants(profile: Profile, f: SearchFilters, dish
     city, total_restaurants: hits.length, restaurants: hits.slice(0, limit),
     similarly_named_restaurants: similar,
     ...(suggest && !hits.length && { nothing_matched_try: await relaxations(profile, f) }),
+    ...(suggest && !hits.some((h) => h.is_open && h.matching_dish_count > 0) && { safe_alternatives: await safeAlternatives(profile, f, tokens, blockedCuisines) }),
     hidden_for_your_safety: [...blocked].map(([reason, dishes]) => ({ reason, dishes })).sort((a, b) => b.dishes - a.dishes),
     warnings: allergenWarnings(profile),
   };

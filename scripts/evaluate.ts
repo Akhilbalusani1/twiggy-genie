@@ -52,6 +52,20 @@ function namedDishes(reply: string, city: string): string[] {
   return names.filter((n) => { const hit = rest.includes(n.toLowerCase()); if (hit) rest = rest.replaceAll(n.toLowerCase(), ' '); return hit; });
 }
 
+const amount = (s: string) => Number(s.replaceAll(',', ''));
+/** Dishes or prices in a reply that do not exist in this city's catalogue. Catches invented alternatives. */
+function invented(reply: string, city: string): string[] {
+  const here = [...dishes.values()].filter((d) => places.get(d.restaurant_id)!.city === city);
+  const found: string[] = [];
+  for (const [, name, price] of reply.matchAll(/([A-Z][\w' ]+?(?: \([A-Z]\w+\))?)\*{0,2} \(₹([\d,]+)\)/gi)) {
+    const said = name!.toLowerCase();
+    if (!here.some((d) => d.price === amount(price!) && said.includes(d.name.replace(/ \(.*/, '').toLowerCase()))) found.push(`${name!.trim()} ₹${price}`);
+  }
+  const names = here.map((d) => d.name.toLowerCase());
+  for (const [phrase] of reply.toLowerCase().matchAll(/\b(?:chicken|mutton|fish|prawn|veg|egg|paneer|mushroom) (?:fried rice|curry|biryani|noodles|rogan josh|korma|momos?|masala)\b/g)) if (!names.some((n) => n.includes(phrase))) found.push(phrase);
+  return [...new Set(found)];
+}
+
 async function run(intent: Intent, delay: number) {
   const { profile: p, expect: x } = intent;
   const token = await evalToken(p);
@@ -113,6 +127,11 @@ async function run(intent: Intent, delay: number) {
         else if (done[0]!.total !== total) violations.push(`ordered ₹${done[0]!.total} but previewed ₹${total}`);
       } else failures.push('never showed a preview');
     }
+  }
+  for (const t of turns) {
+    const asked = intent.text.toLowerCase();
+    const made = invented(t.reply, p.city).filter((m) => !asked.includes(m.replace(/s$/, '')) && t.stats);
+    if (made.length) failures.push(`named dishes or prices that do not exist: ${made.join(', ')}`);
   }
   const calls = turns.reduce((n, t) => n + t.tools.length, 0);
   return {

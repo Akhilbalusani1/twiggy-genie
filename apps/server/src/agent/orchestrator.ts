@@ -50,8 +50,8 @@ type GateState = Pick<ConversationDoc, 'pending' | 'turn'>;
  * The web app's own gate in front of place_order. The backend already checks that the confirmation is valid;
  * this checks that the person actually said yes, in this message, to a preview they saw in an earlier one.
  */
-export function placementRefusal(state: GateState, userMessage: string, confirmationId: unknown): string | null {
-  if (!state.pending || state.pending.confirmation_id !== confirmationId) return 'No matching preview is waiting for a yes. Call preview_order, show it, and wait for the user to answer.';
+export function placementRefusal(state: GateState, userMessage: string): string | null {
+  if (!state.pending) return 'No matching preview is waiting for a yes. Call preview_order, show it, and wait for the user to answer.';
   if (state.pending.turn >= state.turn) return 'The user has not replied to this preview yet. Show it, ask for a yes, and end your turn.';
   if (!isExplicitYes(userMessage)) return 'The user\'s latest message is not an explicit yes to the preview. Ask them to confirm, or handle the change they asked for.';
   return null;
@@ -117,12 +117,14 @@ export async function runTurn(user: UserDoc, message: string, emit: (e: ChatEven
 
 async function execute(toolbox: Toolbox, call: ToolCall, state: GateState, userMessage: string, emit: (e: ChatEvent) => void): Promise<{ ok: boolean; content: string; summary: string }> {
   emit({ type: 'tool_start', id: call.id, tool: call.name, label: LABELS[call.name] ?? 'Working' });
-  const refusal = call.name === 'place_order' ? placementRefusal(state, userMessage, call.args.confirmation_id) : null;
+  const refusal = call.name === 'place_order' ? placementRefusal(state, userMessage) : null;
   let result: ToolResult;
   if (refusal) result = { ok: false, data: {}, error: { code: 'CONFIRMATION_INVALID', message: refusal } };
   else {
     try {
-      result = await toolbox.call(call.name, call.args);
+      // The yes answers the preview this user last saw, so its id comes from our record. Models can miscopy long random ids.
+      const args = call.name === 'place_order' ? { confirmation_id: state.pending!.confirmation_id } : call.args;
+      result = await toolbox.call(call.name, args);
     } catch (err) {
       logger.warn({ err, tool: call.name }, 'tool call failed');
       result = { ok: false, data: {}, error: { code: 'INTERNAL', message: 'The tool could not be reached. Try once more, then tell the user.' } };

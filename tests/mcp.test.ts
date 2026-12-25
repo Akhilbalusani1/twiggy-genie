@@ -10,6 +10,16 @@ afterAll(stop);
 const VEG = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 5000 };
 
 describe('POST /api/eval/token', () => {
+  it('offers real, safe dishes when the one asked for is blocked', async () => {
+    const u = await userOf({ diet: 'nonveg', allergens: ['egg'], city: 'Chennai' });
+    const r = await u.call('search_restaurants', { query: 'egg fried rice' });
+    expect(r.safe_alternatives).toHaveLength(3);
+    for (const a of r.safe_alternatives) {
+      const cart = await u.call('add_to_cart', { dish_id: a.dish_id, quantity: 1, replace_cart: true });
+      expect(cart.items[0]).toMatchObject({ name: a.name, unit_price: a.price });
+      expect(cart.items[0].allergens).not.toContain('egg');
+    }
+  });
   it('says which limit to drop when a search finds nothing', async () => {
     const u = await userOf({ diet: 'veg', allergens: [], city: 'Bengaluru' });
     const none = await u.call('search_restaurants', { query: 'masala dosa', max_price: 1 });

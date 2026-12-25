@@ -60,11 +60,10 @@ describe('explicit yes', () => {
   it.each(['yes but make it two', 'no', 'not yet', 'what is the total?', 'ok, is it spicy?', 'maybe', 'yes, remove the paneer', 'something nice', 'sure, swap it', 'order 10 paneer biryanis', 'nahi'])('rejects %j', (m) => expect(isExplicitYes(m)).toBe(false));
   it('needs a matching preview from an earlier message', () => {
     const pending = { confirmation_id: 'a', total: 100, turn: 1 };
-    expect(placementRefusal({ pending, turn: 2 }, 'yes', 'a')).toBeNull();
-    expect(placementRefusal({ pending, turn: 1 }, 'yes', 'a')).toMatch(/not replied/);
-    expect(placementRefusal({ pending, turn: 2 }, 'yes', 'invented')).toMatch(/No matching/);
-    expect(placementRefusal({ pending, turn: 2 }, 'hmm', 'a')).toMatch(/explicit yes/);
-    expect(placementRefusal({ pending: null, turn: 2 }, 'yes', 'a')).toMatch(/No matching/);
+    expect(placementRefusal({ pending, turn: 2 }, 'yes')).toBeNull();
+    expect(placementRefusal({ pending, turn: 1 }, 'yes')).toMatch(/not replied/);
+    expect(placementRefusal({ pending, turn: 2 }, 'hmm')).toMatch(/explicit yes/);
+    expect(placementRefusal({ pending: null, turn: 2 }, 'yes')).toMatch(/No matching/);
   });
 });
 
