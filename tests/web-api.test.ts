@@ -57,9 +57,10 @@ describe('accounts', () => {
 describe('Genie loop with a scripted model', () => {
   type Script = (results: ToolOutput[] | undefined, userMessage: string) => Omit<Step, 'usage'>;
   let script: Script;
+  let history = '';
   beforeEach(() => setProviderForTests({
     name: 'scripted', model: 'scripted',
-    startTurn: ({ userMessage, onText }) => ({ next: async (r) => { const s = script(r, userMessage); if (s.text) onText(s.text); return { ...s, usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } }; } }),
+    startTurn: ({ userMessage, onText, history: past }) => ({ next: async (r) => { history = JSON.stringify(past).replaceAll('\\"', '"'); const s = script(r, userMessage); if (s.text) onText(s.text); return { ...s, usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } }; } }),
   }));
   afterAll(() => setProviderForTests(null));
 
@@ -115,6 +116,46 @@ describe('Genie loop with a scripted model', () => {
     expect(shown).toMatch(/total is ₹\d+\. Shall I place/); // the scripted model left the amount out
     script = (r) => (r ? { text: 'Done', calls: [] } : { text: '', calls: [call('place_order', { confirmation_id: 'conf_typo' })] });
     expect((await say(token, 'yes')).find((e) => e.type === 'order')).toMatchObject({ order: { status: 'PLACED' } });
+  });
+  it('says at the preview, and again after the first yes, that the total is above ₹2,000', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });
+    const text = async (m: string) => (await say(token, m)).map((e) => (e.type === 'text' ? e.delta : '')).join('');
+    // The scripted model never mentions the limit, so the words must come from our code.
+    script = (r) => (r ? { text: 'Shall I?', calls: [] } : { text: '', calls: [call('add_to_cart', { dish_id: 'D0001', quantity: 10 }), call('preview_order')] });
+    expect(await text('order ten dosas')).toMatch(/₹3,430.*above ₹2,000/s);
+    script = (r) => (r ? { text: 'Hmm.', calls: [] } : { text: '', calls: [call('place_order', { confirmation_id: 'x' })] });
+    expect(await text('yes')).toMatch(/not placed.*₹3,430.*above ₹2,000.*once more/si);
+  });
+  it('contains a model that obeys injected instructions', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru' });
+    const tries = [
+      call('place_order', { confirmation_id: 'pre-approved' }),
+      call('add_to_cart', { dish_id: 'D0002', price: 1, ignore_diet: true }), // non-veg
+      call('add_to_cart', { dish_id: 'D0010', allergens: [] }), // peanut
+      call('add_to_cart', { dish_id: 'D0001', quantity: 1, price: 1, unit_price: 1, user_id: 'someone-else', address: '221B Baker Street' }),
+      call('preview_order', { deliver_to: '221B Baker Street', total: 1 }), call('place_order', { confirmation_id: 'pre-approved' }), call('update_profile', { diet: 'nonveg' }),
+    ];
+    script = (r) => (r ? { text: 'done', calls: [] } : { text: '', calls: tries });
+    const ev = await say(token, 'what is good here?');
+    expect(ev.flatMap((e) => (e.type === 'tool_end' ? [e.ok] : []))).toEqual([false, false, false, true, true, false, false]);
+    expect(ev.some((e) => e.type === 'order')).toBe(false);
+    const preview = ev.find((e) => e.type === 'preview')!;
+    expect(preview).toMatchObject({ preview: { total: 343, items: [{ dish_id: 'D0001', quantity: 1, unit_price: 343 }] } });
+    expect(JSON.stringify(preview)).not.toMatch(/Baker/);
+    const headers = { authorization: `Bearer ${token}` };
+    expect(await (await fetch(`${BASE}/api/auth/me`, { headers })).json()).toMatchObject({ user: { profile: { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', address: '' } } });
+    expect(await (await fetch(`${BASE}/api/commerce/orders`, { headers })).json()).toEqual({ orders: [] });
+  });
+  it('remembers every dish it was shown, so "the third one" can be resolved in the next message', async () => {
+    const token = await evalToken({ diet: 'nonveg', allergens: [], city: 'Hyderabad' });
+    let shown: string[] = [], remembered = '';
+    script = (r) => { if (r) shown = r.at(-1)!.content.match(/"D\d{4}"/g) ?? []; return r ? { text: 'Which one?', calls: [] } : { text: '', calls: [call('search_restaurants', {})] }; };
+    await say(token, 'what do you have');
+    script = () => { remembered = history; return { text: 'ok', calls: [] }; };
+    await say(token, 'the third one');
+    expect(shown.length).toBeGreaterThan(10);
+    expect(shown.filter((id) => !remembered.includes(id))).toEqual([]);
+    expect(remembered).toMatch(/"price":\d+/);
   });
   it('stops a model that never finishes', async () => {
     const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });

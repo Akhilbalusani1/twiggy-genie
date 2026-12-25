@@ -40,6 +40,7 @@ export function PreviewLines({ p }: { p: PreviewView }) {
   return <>
     <ul className="space-y-1.5">{p.items.map((i) => <li key={i.dish_id} className="flex gap-2"><VegMark type={i.veg_type} /><span className="min-w-0 flex-1">{i.quantity} × {i.name}</span><span className="tabular-nums">{rupees(i.line_total)}</span></li>)}</ul>
     <dl className="mt-3 space-y-1 border-t-2 border-dashed border-line pt-3"><Row label="From" value={p.restaurant?.name ?? ''} /><Row label="To" value={p.deliver_to} /><Row label="Arrives in" value={`about ${p.eta_minutes} min`} /><Row label="Delivery" value={p.delivery_fee ? rupees(p.delivery_fee) : 'Free'} /><Row strong label="Total" value={rupees(p.total)} /></dl>
+    {p.requires_renewed_confirmation && <p className="mt-2 text-sm font-medium">This order is above ₹2,000, so we will ask you to confirm the amount twice.</p>}
     {p.warnings.map((w) => <p key={w} className="mt-2 text-sm text-chilli">{w}</p>)}
   </>;
 }
@@ -52,7 +53,7 @@ export function ConfirmButtons({ preview }: { preview: OpenPreview }) {
   const { place, busy, dismissPreview } = useCart();
   return (
     <div className="mt-4 space-y-2">
-      {preview.second && <p role="alert" className="rounded-xl bg-chilli-soft px-3 py-2 font-medium text-chilli">This is a large order. Please confirm {rupees(preview.total)} once more.</p>}
+      {preview.second && <p role="alert" className="rounded-xl bg-chilli-soft px-3 py-2 font-medium text-chilli">Not placed yet. The total is above ₹2,000, so please confirm {rupees(preview.total)} once more.</p>}
       <button className="btn-main w-full" disabled={busy !== null} onClick={place}>{busy === 'place' ? <><LoaderCircle className="size-4 animate-spin" /> Placing</> : preview.second ? `Yes, order for ${rupees(preview.total)}` : 'Yes, place this order'}</button>
       <button className="btn-quiet w-full" disabled={busy !== null} onClick={dismissPreview}>Not yet</button>
     </div>

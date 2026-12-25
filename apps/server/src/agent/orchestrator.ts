@@ -53,8 +53,32 @@ type GateState = Pick<ConversationDoc, 'pending' | 'turn'>;
 export function placementRefusal(state: GateState, userMessage: string): string | null {
   if (!state.pending) return 'No matching preview is waiting for a yes. Call preview_order, show it, and wait for the user to answer.';
   if (state.pending.turn >= state.turn) return 'The user has not replied to this preview yet. Show it, ask for a yes, and end your turn.';
-  if (!isExplicitYes(userMessage)) return 'The user\'s latest message is not an explicit yes to the preview. Ask them to confirm, or handle the change they asked for.';
+  if (!isExplicitYes(userMessage, state.pending.total)) return 'The user\'s latest message is not an explicit yes to the preview. Ask them to confirm, or handle the change they asked for.';
   return null;
+}
+
+function missingFromPreview({ total, renewed }: NonNullable<GateState['pending']>, reply: string): string | null {
+  const said = reply.replaceAll(',', '');
+  const amount = `₹${total.toLocaleString('en-IN')}`;
+  if (total > HIGH_VALUE_THRESHOLD && !/\b2000\b/.test(said)) {
+    return renewed
+      ? `The order is not placed yet. The total is ${amount}, which is above ₹2,000. Please check it and confirm this amount once more.`
+      : `The total is ${amount}, which is above ₹2,000. Please check the order. If you say yes, I will ask you to confirm the amount once more before placing it.`;
+  }
+  return said.includes(String(total)) ? null : `The total is ${amount}. Shall I place this order?`;
+}
+
+/**
+ * What the model sees of a tool result in later turns. Search and menu results are long, and cutting them off would lose
+ * the ids behind "the third one", so they are reduced to the fields needed to refer back to a dish.
+ */
+function forHistory(name: string, content: string): string {
+  type D = { id: string; name: string; price: number; orderable: boolean };
+  const short = (ds: D[]) => ds.filter((d) => d.orderable).map(({ id, name: dish, price }) => ({ id, name: dish, price }));
+  const r = JSON.parse(content) as Record<string, unknown> & { restaurants?: { id: string; name: string; matching_dishes: D[] }[]; restaurant?: { id: string; name: string }; dishes?: D[] };
+  if (name === 'search_restaurants' && r.restaurants) return JSON.stringify({ ...r, restaurants: r.restaurants.map((x) => ({ id: x.id, name: x.name, dishes: short(x.matching_dishes) })) });
+  if (name === 'get_menu' && r.restaurant && r.dishes) return JSON.stringify({ restaurant: { id: r.restaurant.id, name: r.restaurant.name }, dishes: short(r.dishes) });
+  return content.slice(0, MAX_HISTORY_RESULT);
 }
 
 export interface TurnStats { tool_calls: { name: string; ok: boolean }[]; usage: Usage; model: string; steps: number }
@@ -95,7 +119,7 @@ export async function runTurn(user: UserDoc, message: string, emit: (e: ChatEven
         const out = await execute(toolbox, call, state, message, emit);
         stats.tool_calls.push({ name: call.name, ok: out.ok });
         results.push({ id: call.id, content: out.content, is_error: !out.ok });
-        record.push({ id: call.id, name: call.name, content: out.content.slice(0, MAX_HISTORY_RESULT), is_error: !out.ok, summary: out.summary });
+        record.push({ id: call.id, name: call.name, content: forHistory(call.name, out.content), is_error: !out.ok, summary: out.summary });
       }
       added.push({ role: 'tool', results: record, at: new Date() });
     }
@@ -104,9 +128,10 @@ export async function runTurn(user: UserDoc, message: string, emit: (e: ChatEven
       emit({ type: 'text', delta: text });
       added.push({ role: 'assistant', text, calls: [], at: new Date() });
     }
-    // A yes must follow a stated amount. If the model cut its own preview short, finish the sentence from the stored preview.
-    if (finished && state.pending?.turn === state.turn && !streamed.replaceAll(',', '').includes(String(state.pending.total))) {
-      const text = `\n\nThe total is ₹${state.pending.total.toLocaleString('en-IN')}. Shall I place this order?`;
+    // A yes must follow a stated amount, and the ₹2,000 rule must be explained. If the model left either out, say it here.
+    const missing = finished && state.pending?.turn === state.turn ? missingFromPreview(state.pending, streamed) : null;
+    if (missing) {
+      const text = `\n\n${missing}`;
       emit({ type: 'text', delta: text });
       const last = added.at(-1);
       if (last?.role === 'assistant') last.text += text;
@@ -151,7 +176,7 @@ async function execute(toolbox: Toolbox, call: ToolCall, state: GateState, userM
   } else if (result.error!.code === 'HIGH_VALUE_CONFIRMATION_REQUIRED') {
     // Same cart, new confirmation id: the person has to answer again in their next message.
     const total = Number(result.error!.total ?? HIGH_VALUE_THRESHOLD);
-    state.pending = { confirmation_id: String(result.error!.confirmation_id), total, turn: state.turn };
+    state.pending = { confirmation_id: String(result.error!.confirmation_id), total, turn: state.turn, renewed: true };
   }
 
   const summary = refusal ? 'Waiting for your yes first' : summarize(call.name, result);

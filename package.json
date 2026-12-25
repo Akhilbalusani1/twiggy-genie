@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
     "evaluate": "tsx scripts/evaluate.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "conversations": "tsx scripts/conversations.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

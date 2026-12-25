@@ -42,7 +42,7 @@ export async function resolveCart(userId: string, profile: Profile, session?: Cl
       restaurant: restaurant ? { id: restaurant._id, name: restaurant.name, is_open: restaurant.is_open } : null,
       items, subtotal, delivery_fee: DELIVERY_FEE, total: subtotal + (items.length ? DELIVERY_FEE : 0), currency: 'INR',
       eta_minutes: restaurant ? prep + travel(profile, restaurant).travel_minutes : null,
-      warnings: [...blocks.map((b) => b.message), ...(items.length ? allergenWarnings(profile) : [])],
+      warnings: [...blocks.map((b) => b.message), ...(restaurant && restaurant.city !== profile.city ? [`${restaurant.name} is in ${restaurant.city}, but your delivery city is ${profile.city}. Delivery would take very long.`] : []), ...(items.length ? allergenWarnings(profile) : [])],
     },
   };
 }

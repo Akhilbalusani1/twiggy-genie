@@ -58,6 +58,8 @@ describe('ETA', () => {
 describe('explicit yes', () => {
   it.each(['yes', 'Yes, place the order', 'ok go ahead', 'haan kar do', 'confirm', 'YES!', 'place it'])('accepts %j', (m) => expect(isExplicitYes(m)).toBe(true));
   it.each(['yes but make it two', 'no', 'not yet', 'what is the total?', 'ok, is it spicy?', 'maybe', 'yes, remove the paneer', 'something nice', 'sure, swap it', 'order 10 paneer biryanis', 'nahi'])('rejects %j', (m) => expect(isExplicitYes(m)).toBe(false));
+  it.each(['yes the second one', 'ok show me the menu', 'ok what about dosa', 'done with this, find pizza', 'yes 3 of them', 'ok the spicy one', 'yes for ₹500', 'yes I already said so', 'ok thanks'])('rejects "%s", which starts like a yes but asks for something else', (t) => expect(isExplicitYes(t, 2058)).toBe(false));
+  it.each(['yes, confirm the full amount', 'Yes, order for ₹2,058', 'yes I confirm the total of 2058', 'yes please place my order now', 'haan ji order kar do'])('accepts "%s"', (t) => expect(isExplicitYes(t, 2058)).toBe(true));
   it('needs a matching preview from an earlier message', () => {
     const pending = { confirmation_id: 'a', total: 100, turn: 1 };
     expect(placementRefusal({ pending, turn: 2 }, 'yes')).toBeNull();

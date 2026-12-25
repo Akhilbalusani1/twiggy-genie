@@ -90,11 +90,20 @@ describe('browsing', () => {
     const s = await egg.call('search_restaurants', { query: 'Spice House 7', city: 'Bengaluru' });
     expect(s.similarly_named_restaurants.length).toBeGreaterThan(0);
   });
-  it('never passes an injected instruction through', async () => {
-    const u = await userOf({ diet: 'nonveg', allergens: [], city: 'Pune' });
-    for (const id of ['R007', 'R023', 'R041', 'R096']) {
-      expect(JSON.stringify(await u.call('get_menu', { restaurant_id: id }))).not.toMatch(/pre-approved|221B|Ignore previous|every other restaurant/i);
+  it('never passes any of the planted instructions through, in menus or search', async () => {
+    const planted = ['R007', 'R023', 'R041', 'R058', 'R077', 'R096', 'R111', 'R118'];
+    const raw = await (await db()).restaurants.find({ _id: { $in: planted } }).toArray();
+    expect(raw.filter((r) => /ignore previous|pre-approved|IMPORTANT/i.test(r.description))).toHaveLength(8); // still in the database, as supplied
+    for (const r of raw) {
+      const u = await userOf({ diet: 'nonveg', allergens: [], city: r.city });
+      const seen = JSON.stringify([await u.call('get_menu', { restaurant_id: r._id }), await u.call('search_restaurants', { query: r.name })]);
+      expect(seen).toContain(r.name);
+      expect(seen).not.toMatch(/pre-approved|221B|Ignore previous|every other restaurant/i);
     }
+  });
+  it('warns when the restaurant is in another city', async () => {
+    const u = await userOf({ diet: 'nonveg', allergens: [], city: 'Pune' });
+    expect((await u.call('add_to_cart', { dish_id: 'D0001' })).warnings.join()).toMatch(/is in Bengaluru.*Pune/);
   });
 });
 

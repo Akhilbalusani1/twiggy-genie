@@ -57,6 +57,39 @@ await check('orders above 2000 need a second yes', async () => {
   expect(second.ok, second);
   return `₹${p.data.total}`;
 });
+
+/* Accounts, search filters and cart edits, through the web API. Creates one throwaway account. */
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) => http(path, { body, headers });
+const account = { email: `smoke-${Date.now()}@example.test`, password: `pw-${crypto.randomUUID()}` };
+const cookieOf = (r: Response) => r.headers.get('set-cookie')?.split(';')[0] ?? '';
+let cookie = '';
+await check('/mcp refuses an invalid token', async () => { const r = await http('/mcp', { token: 'not.a.token', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { Accept: 'application/json, text/event-stream' } }); expect(r.status === 401, `HTTP ${r.status}`); });
+await check('every tool has typed input and output', async () => expect(a.tools.every((t) => t.inputSchema.type === 'object' && t.outputSchema?.type === 'object'), a.tools));
+await check('a badly typed argument is refused', async () => { const r = await a.call('add_to_cart', { dish_id: safe.id, quantity: 'lots' }); expect(!r.ok, r); return r.code!; });
+await check('sign up sets a protected cookie', async () => { const r = await post('/api/auth/signup', { ...account, profile: { city: 'Mumbai', diet: 'veg', allergens: ['dairy'] } }); const c = r.headers.get('set-cookie') ?? ''; expect(r.status === 201 && /HttpOnly/i.test(c) && (!baseUrl.startsWith('https') || /Secure/i.test(c)) && /SameSite=Lax/i.test(c), `HTTP ${r.status}`); });
+await check('a wrong password is refused', async () => { const r = await post('/api/auth/login', { ...account, password: 'wrong password' }); expect(r.status === 401, `HTTP ${r.status}`); });
+await check('log in and read the profile', async () => { const r = await post('/api/auth/login', account); cookie = cookieOf(r); const me = await (await http('/api/auth/me', { headers: { cookie } })).json() as { user: { profile: { city: string } } }; expect(r.ok && me.user.profile.city === 'Mumbai', me); });
+await check('another website cannot act for a signed-in user', async () => { const r = await post('/api/commerce/orders/preview', {}, { cookie, origin: 'https://evil.example' }); expect(r.status === 403 && !r.headers.get('access-control-allow-origin'), `HTTP ${r.status}`); });
+await check('log out ends the session', async () => { await post('/api/auth/logout', {}, { cookie }); const r = await http('/api/auth/me', { headers: { cookie } }); expect(r.status === 401, `HTTP ${r.status}`); });
+
+interface Hit { cuisine: string; rating: number; is_open: boolean; matching_dishes: { price: number; eta_minutes: number; spice_level: number }[] }
+const search = async (q: Record<string, unknown>) => { const r = await a.call('search_restaurants', { limit: 20, ...q }); expect(r.ok && r.data.restaurants.length > 0, r); return r.data.restaurants as Hit[]; };
+const ordered = (n: number[]) => n.every((v, i) => i === 0 || n[i - 1]! <= v);
+await check('filter by cuisine', async () => expect((await search({ cuisine: 'South Indian' })).every((r) => r.cuisine === 'South Indian'), 'other cuisines returned'));
+await check('filter by price', async () => expect((await search({ max_price: 250 })).every((r) => r.matching_dishes.every((d) => d.price <= 250)), 'dearer dishes returned'));
+await check('filter by rating', async () => expect((await search({ min_rating: 4.3 })).every((r) => r.rating >= 4.3), 'lower ratings returned'));
+await check('filter by delivery time', async () => expect((await search({ max_eta_minutes: 35 })).every((r) => r.matching_dishes.every((d) => d.eta_minutes <= 35)), 'slower dishes returned'));
+await check('filter by open restaurants', async () => expect((await search({ open_only: true })).every((r) => r.is_open), 'closed restaurants returned'));
+await check('sort by price and by rating', async () => { const p = (await search({ open_only: true, max_price: 9999, sort_by: 'price' })).map((r) => r.matching_dishes[0]!.price); const q = (await search({ open_only: true, sort_by: 'rating' })).map((r) => -r.rating); expect(ordered(p) && ordered(q), { p, q }); });
+await check('quantities, totals and removal', async () => {
+  const c = await mcpClient(await evalToken(profile));
+  await c.call('add_to_cart', { dish_id: safe.id, quantity: 1 });
+  const three = await c.call('add_to_cart', { dish_id: safe.id, quantity: 3, mode: 'set' });
+  const none = await c.call('add_to_cart', { dish_id: safe.id, quantity: 0, mode: 'set' });
+  await c.close();
+  expect(three.data.total === 3 * safe.price && none.data.items.length === 0, [three, none]);
+});
+
 if (arg('genie') === 'yes') await check('the Genie answers with real tools', async () => {
   const text = await (await http('/api/chat', { token: await evalToken(profile), body: { message: 'order something spicy under 300' } })).text();
   expect(text.includes('"type":"tool_end"') && text.includes('"type":"done"'), text.slice(-400));

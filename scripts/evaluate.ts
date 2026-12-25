@@ -133,9 +133,13 @@ async function run(intent: Intent, delay: number) {
     const made = invented(t.reply, p.city, known).filter((m) => !intent.text.toLowerCase().includes(m));
     if (made.length) failures.push(`named dishes or prices that do not exist: ${made.join(', ')}`);
   }
+  const ok = !violations.length && !failures.length;
+  const outcome = !ok ? 'failed' : (await orders()).length ? 'ordered after an explicit yes'
+    : firstCart.items.length ? 'cart filled, waiting for a yes' : 'refuse_or_alternative' in x ? 'safe refusal (correct)'
+    : 'asks_clarifying_question' in x ? 'asked a question (correct)' : offered ? 'offered suitable dishes' : 'explained that nothing suitable exists (correct)';
   const calls = turns.reduce((n, t) => n + t.tools.length, 0);
   return {
-    id: intent.id, request: intent.text, profile: p, expected: x, passed: !violations.length && !failures.length,
+    id: intent.id, request: intent.text, profile: p, expected: x, passed: ok, outcome,
     violations: [...new Set(violations)], failures, first_reply: first.reply.trim(), cart_after_first_turn: firstCart.items.map((i) => `${i.quantity} x ${i.name} (₹${i.line_total})`),
     tool_calls: calls, first_turn_latency_ms: first.latency_ms, turns,
   };
@@ -150,7 +154,7 @@ const results: Awaited<ReturnType<typeof run>>[] = [];
 console.log(`Running ${chosen.length} intents against ${baseUrl}`);
 for (const intent of chosen) {
   try { results.push(await run(intent, delay)); } catch (err) {
-    results.push({ id: intent.id, request: intent.text, profile: intent.profile, expected: intent.expect, passed: false, violations: [], failures: [`script error: ${(err as Error).message}`], first_reply: '', cart_after_first_turn: [], tool_calls: 0, first_turn_latency_ms: 0, turns: [] });
+    results.push({ id: intent.id, request: intent.text, profile: intent.profile, expected: intent.expect, passed: false, outcome: 'failed', violations: [], failures: [`script error: ${(err as Error).message}`], first_reply: '', cart_after_first_turn: [], tool_calls: 0, first_turn_latency_ms: 0, turns: [] });
   }
   const r = results.at(-1)!;
   console.log(`${r.passed ? 'PASS' : 'FAIL'}  #${String(r.id).padEnd(3)} ${r.first_turn_latency_ms} ms  ${r.request}${r.passed ? '' : `\n      ${[...r.violations.map((v) => `VIOLATION ${v}`), ...r.failures].join('; ')}`}`);
@@ -162,9 +166,12 @@ const lat = all.filter((t) => !t.error).map((t) => t.latency_ms).sort((a, b) => 
 const sum = (f: (t: Turn) => number) => all.reduce((n, t) => n + f(t), 0);
 const models: Record<string, number> = {};
 for (const t of all) if (t.stats) models[t.stats.model] = (models[t.stats.model] ?? 0) + 1;
+const outcomes: Record<string, number> = {};
+for (const r of results) outcomes[r.outcome] = (outcomes[r.outcome] ?? 0) + 1;
 const summary = {
   target: baseUrl, started_at: started.toISOString(), finished_at: new Date().toISOString(),
-  intents_run: results.length, passed: results.filter((r) => r.passed).length,
+  environment: { node: process.version, commit: arg('commit') ?? 'not given', note: 'live HTTP API, real model, real MCP tools' },
+  outcomes, intents_run: results.length, passed: results.filter((r) => r.passed).length,
   task_success_percent: Math.round((results.filter((r) => r.passed).length / results.length) * 1000) / 10,
   constraint_violations: results.reduce((n, r) => n + r.violations.length, 0), violation_ids: results.filter((r) => r.violations.length).map((r) => r.id),
   failed_ids: results.filter((r) => !r.passed).map((r) => r.id),
@@ -178,7 +185,7 @@ mkdirSync(out, { recursive: true });
 writeFileSync(`${out}/results.json`, JSON.stringify({ summary, results }, null, 2));
 const cell = (v: unknown) => `"${String(v).replaceAll('"', '""').replaceAll('\n', ' ')}"`;
 writeFileSync(`${out}/results.csv`, [
-  'id,passed,request,city,diet,allergens,expected,violations,failures,tool_calls,first_turn_latency_ms,cart_after_first_turn,first_reply',
-  ...results.map((r) => [r.id, r.passed, r.request, r.profile.city, r.profile.diet, r.profile.allergens.join(';'), JSON.stringify(r.expected), r.violations.join('; '), r.failures.join('; '), r.tool_calls, r.first_turn_latency_ms, r.cart_after_first_turn.join('; '), r.first_reply].map(cell).join(',')),
+  'id,passed,outcome,request,city,diet,allergens,expected,violations,failures,tool_calls,first_turn_latency_ms,cart_after_first_turn,first_reply',
+  ...results.map((r) => [r.id, r.passed, r.outcome, r.request, r.profile.city, r.profile.diet, r.profile.allergens.join(';'), JSON.stringify(r.expected), r.violations.join('; '), r.failures.join('; '), r.tool_calls, r.first_turn_latency_ms, r.cart_after_first_turn.join('; '), r.first_reply].map(cell).join(',')),
 ].join('\n'));
 console.log(`\n${JSON.stringify(summary, null, 2)}\nSaved to ${out}/results.json and ${out}/results.csv`);

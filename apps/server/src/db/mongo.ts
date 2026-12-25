@@ -26,7 +26,7 @@ export type HistoryEntry =
 export interface ConversationDoc {
   _id: string; history: HistoryEntry[]; turn: number; updated_at: Date;
   /** The one preview the user has been shown and may say yes to. */
-  pending: { confirmation_id: string; total: number; turn: number } | null;
+  pending: { confirmation_id: string; total: number; turn: number; renewed?: boolean } | null;
 }
 
 export interface Collections {
