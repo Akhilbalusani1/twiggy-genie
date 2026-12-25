@@ -90,11 +90,14 @@ function fillSignatures(messages: OpenAI.ChatCompletionMessageParam[]): boolean 
   return changed;
 }
 
-/** Models that recently hit a quota are skipped until this time. */
+/** A reply normally starts within 3 seconds. A request that has not started by now is stuck, so the next model gets a turn. */
+const START_TIMEOUT_MS = 15_000;
+
+/** Models that recently hit a quota or got stuck are skipped until this time. */
 const restingUntil = new Map<string, number>();
 
-function openaiCompatible(name: string, apiKey: string, baseURL: string | undefined, models: string[]): Provider {
-  const client = new OpenAI({ apiKey, baseURL, timeout: 60_000, maxRetries: 0 });
+export function openaiCompatible(name: string, apiKey: string, baseURL: string | undefined, models: string[], startTimeoutMs = START_TIMEOUT_MS): Provider {
+  const client = new OpenAI({ apiKey, baseURL, timeout: startTimeoutMs, maxRetries: 0 });
   type Params = Omit<OpenAI.ChatCompletionCreateParamsStreaming, 'model'>;
   let lastModel = models[0]!;
   /** Tries each model, then waits briefly for the per-minute quota to refill, before giving up. */
@@ -115,6 +118,7 @@ function openaiCompatible(name: string, apiKey: string, baseURL: string | undefi
           if (status === 400 && /thought.?signature/i.test(String(err)) && fillSignatures(params.messages)) return open(params, signal);
           if (signal.aborted || (status !== undefined && status !== 404 && status !== 429 && status < 500)) throw err;
           if (status === 429) restingUntil.set(model, Date.now() + (/per ?day/i.test(String(err)) ? 3_600_000 : 20_000));
+          if (err instanceof OpenAI.APIConnectionTimeoutError) restingUntil.set(model, Date.now() + 60_000);
           if (status === 404) restingUntil.set(model, Date.now() + 3_600_000);
         }
       }
