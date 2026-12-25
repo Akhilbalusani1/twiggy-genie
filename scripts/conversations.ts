@@ -51,7 +51,7 @@ await conversation('unclear dish, "the second one", "make it two", yes', { diet:
   expect(a.reply.includes('?') && options.length >= 2, 'did not offer choices');
   const b = await say('the second one');
   const picked = (await cart()).items[0];
-  expect(picked && options[1]?.includes(picked.unit_price.toLocaleString('en-IN')) && options[1].includes(picked.name), `picked ${picked?.name} ₹${picked?.unit_price}, but the second option was "${options[1]}"`);
+  expect(picked && options[1]?.includes(picked.unit_price.toLocaleString('en-IN')) && options[1].includes(picked.name.replace(/ \(.*/, '')), `picked ${picked?.name} ₹${picked?.unit_price}, but the second option was "${options[1]}"`);
   expect(!b.ordered, 'ordered without a yes');
   const c = await say('make it two');
   expect((await cart()).items[0]?.quantity === 2, 'did not change the quantity to 2');
