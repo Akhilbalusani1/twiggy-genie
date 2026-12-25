@@ -111,7 +111,8 @@ describe('Genie loop with a scripted model', () => {
   it('places the preview the person saw even if the model miscopies its id', async () => {
     const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' });
     script = (r) => (r ? { text: 'Shall I place it?', calls: [] } : { text: '', calls: [call('add_to_cart', { dish_id: 'D0001' }), call('preview_order')] });
-    await say(token, 'order a dosa');
+    const shown = (await say(token, 'order a dosa')).map((e) => (e.type === 'text' ? e.delta : '')).join('');
+    expect(shown).toMatch(/total is ₹\d+\. Shall I place/); // the scripted model left the amount out
     script = (r) => (r ? { text: 'Done', calls: [] } : { text: '', calls: [call('place_order', { confirmation_id: 'conf_typo' })] });
     expect((await say(token, 'yes')).find((e) => e.type === 'order')).toMatchObject({ order: { status: 'PLACED' } });
   });

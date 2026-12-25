@@ -104,6 +104,13 @@ export async function runTurn(user: UserDoc, message: string, emit: (e: ChatEven
       emit({ type: 'text', delta: text });
       added.push({ role: 'assistant', text, calls: [], at: new Date() });
     }
+    // A yes must follow a stated amount. If the model cut its own preview short, finish the sentence from the stored preview.
+    if (finished && state.pending?.turn === state.turn && !streamed.replaceAll(',', '').includes(String(state.pending.total))) {
+      const text = `\n\nThe total is ₹${state.pending.total.toLocaleString('en-IN')}. Shall I place this order?`;
+      emit({ type: 'text', delta: text });
+      const last = added.at(-1);
+      if (last?.role === 'assistant') last.text += text;
+    }
     await c.conversations.updateOne(
       { _id: user._id },
       { $set: { turn: state.turn, pending: state.pending, updated_at: new Date(), history: recentTurns([...conversation.history, ...added]) } }, { upsert: true },

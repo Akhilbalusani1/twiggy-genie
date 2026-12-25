@@ -44,7 +44,7 @@ yes ─► place_order(id) ─► one MongoDB transaction:
 
 Replay fails in two places: the id is marked used in the transaction, and `orders.confirmation_hash` is unique.
 
-**Why this is code and not a prompt:** a model can misread a message or be tricked by text it reads. The id proves that a preview with exactly this content was made. In our own chat there is a second gate, `placementRefusal`: the preview must be from an earlier turn, and the user's newest message must match a strict yes pattern with no change, doubt or question in it. An outside MCP client has its own user interface, so there the server can only require the id and the second step above ₹2,000.
+**Why this is code and not a prompt:** a model can misread a message or be tricked by text it reads. The id proves that a preview with exactly this content was made. In our own chat there is a second gate, `placementRefusal`: the preview must be from an earlier turn, and the user's newest message must match a strict yes pattern with no change, doubt or question in it. The id sent is then taken from our own record of that preview, so a miscopied id cannot lose or misdirect a yes. An outside MCP client has its own user interface, so there the server can only require the id and the second step above ₹2,000.
 
 ## Where each rule is enforced
 
@@ -59,7 +59,7 @@ Replay fails in two places: the id is marked used in the transaction, and `order
 
 ## Ask or act
 
-The model decides, guided by one test: is there anything to search for? "Something nice" has no dish, cuisine or limit, so it asks. "Spicy under 300" does, so it searches, picks, fills the cart and shows a preview. A wrong guess costs the user one message, because nothing is ordered before the yes. If nothing matches, it loosens one limit at a time and says which one, but never diet or allergens.
+The model decides, guided by one test: is there anything to search for? "Something nice" has no dish, cuisine or limit, so it asks. "Spicy under 300" does, so it searches, picks, fills the cart and shows a preview. A wrong guess costs the user one message, because nothing is ordered before the yes. If nothing matches, it loosens one limit at a time and says which one, but never diet or allergens. When the wanted dish is blocked or missing, search itself returns three real dishes the user may have, so the model has no reason to guess.
 
 ## Model providers
 

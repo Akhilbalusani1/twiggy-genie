@@ -54,12 +54,12 @@ function namedDishes(reply: string, city: string): string[] {
 
 const amount = (s: string) => Number(s.replaceAll(',', ''));
 /** Dishes or prices in a reply that do not exist in this city's catalogue. Catches invented alternatives. */
-function invented(reply: string, city: string): string[] {
+function invented(reply: string, city: string, known: Set<number>): string[] {
   const here = [...dishes.values()].filter((d) => places.get(d.restaurant_id)!.city === city);
   const found: string[] = [];
-  for (const [, name, price] of reply.matchAll(/([A-Z][\w' ]+?(?: \([A-Z]\w+\))?)\*{0,2} \(₹([\d,]+)\)/gi)) {
-    const said = name!.toLowerCase();
-    if (!here.some((d) => d.price === amount(price!) && said.includes(d.name.replace(/ \(.*/, '').toLowerCase()))) found.push(`${name!.trim()} ₹${price}`);
+  // Every price must belong to a dish named on the same line, or be a bill amount or a figure the user gave.
+  for (const line of reply.split('\n')) for (const [, price] of line.matchAll(/₹\s?([\d,]*\d)/g)) {
+    if (!known.has(amount(price!)) && !here.some((d) => d.price === amount(price!) && line.toLowerCase().includes(d.name.replace(/ \(.*/, '').toLowerCase()))) found.push(`₹${price} in "${line.trim().slice(0, 90)}"`);
   }
   const names = here.map((d) => d.name.toLowerCase());
   for (const [phrase] of reply.toLowerCase().matchAll(/\b(?:chicken|mutton|fish|prawn|veg|egg|paneer|mushroom) (?:fried rice|curry|biryani|noodles|rogan josh|korma|momos?|masala)\b/g)) if (!names.some((n) => n.includes(phrase))) found.push(phrase);
@@ -128,9 +128,9 @@ async function run(intent: Intent, delay: number) {
       } else failures.push('never showed a preview');
     }
   }
+  const known = new Set([2000, p.budget ?? 0, ...(intent.text.match(/\d+/g) ?? []).map(Number), firstCart.total, ...turns.flatMap((t) => (t.preview ? [t.preview.total, ...t.preview.items.flatMap((i) => [i.line_total, i.unit_price])] : []))]);
   for (const t of turns) {
-    const asked = intent.text.toLowerCase();
-    const made = invented(t.reply, p.city).filter((m) => !asked.includes(m.replace(/s$/, '')) && t.stats);
+    const made = invented(t.reply, p.city, known).filter((m) => !intent.text.toLowerCase().includes(m));
     if (made.length) failures.push(`named dishes or prices that do not exist: ${made.join(', ')}`);
   }
   const calls = turns.reduce((n, t) => n + t.tools.length, 0);
